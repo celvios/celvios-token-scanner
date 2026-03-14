@@ -1,0 +1,947 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Celvios Token Intelligence Scanner</title>
+    <meta name="description" content="DeFi protocol intelligence scanner — find committed teams with underperforming tokens.">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        /* ═══ Reset + Base ═══ */
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+        :root {
+            --bg-primary: #0a0a0f;
+            --bg-card: #1a1a24;
+            --bg-card-hover: #22222e;
+            --bg-input: #12121a;
+            --border: #2a2a3a;
+            --border-light: #3a3a4a;
+            --text-primary: #e8e8ef;
+            --text-secondary: #8888a0;
+            --text-muted: #5a5a70;
+            --accent: #6366f1;
+            --accent-glow: rgba(99,102,241,0.15);
+            --hot: #ef4444;
+            --hot-bg: rgba(239,68,68,0.12);
+            --warm: #f59e0b;
+            --warm-bg: rgba(245,158,11,0.12);
+            --qualified: #3b82f6;
+            --qualified-bg: rgba(59,130,246,0.12);
+            --cold: #6b7280;
+            --cold-bg: rgba(107,114,128,0.12);
+            --green: #10b981;
+            --green-bg: rgba(16,185,129,0.12);
+            --red: #ef4444;
+            --radius: 12px;
+            --radius-sm: 8px;
+            --shadow: 0 4px 24px rgba(0,0,0,0.4);
+        }
+        body {
+            font-family: 'Inter', -apple-system, sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            line-height: 1.6;
+            min-height: 100vh;
+        }
+        a { color: var(--accent); text-decoration: none; }
+
+        /* ═══ Header ═══ */
+        .header {
+            background: linear-gradient(180deg, rgba(99,102,241,0.08) 0%, transparent 100%);
+            border-bottom: 1px solid var(--border);
+            padding: 16px 32px;
+            display: flex; align-items: center; justify-content: space-between;
+            position: sticky; top: 0; z-index: 100;
+            backdrop-filter: blur(20px);
+        }
+        .header-left { display: flex; align-items: center; gap: 12px; }
+        .logo {
+            width: 36px; height: 36px;
+            background: linear-gradient(135deg, var(--accent), #818cf8);
+            border-radius: 10px;
+            display: flex; align-items: center; justify-content: center;
+            font-weight: 800; font-size: 16px; color: white;
+        }
+        .header-title { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; }
+        .header-subtitle { font-size: 12px; color: var(--text-secondary); }
+        .scan-btn {
+            background: linear-gradient(135deg, var(--accent), #818cf8);
+            color: white; border: none; border-radius: var(--radius-sm);
+            padding: 10px 24px; font-weight: 600; cursor: pointer;
+            font-size: 13px; transition: all 0.2s;
+            display: flex; align-items: center; gap: 8px;
+        }
+        .scan-btn:hover { transform: translateY(-1px); box-shadow: 0 4px 16px rgba(99,102,241,0.4); }
+        .scan-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+        .scan-btn .spinner {
+            width: 14px; height: 14px; border: 2px solid rgba(255,255,255,0.3);
+            border-top-color: white; border-radius: 50%;
+            animation: spin 0.7s linear infinite; display: none;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* ═══ Progress Bar ═══ */
+        .progress-bar-container {
+            position: fixed; top: 69px; left: 0; right: 0; z-index: 99;
+            height: 3px; background: var(--bg-primary); display: none;
+        }
+        .progress-bar-fill {
+            height: 100%; background: linear-gradient(90deg, var(--accent), #818cf8);
+            transition: width 0.5s ease; width: 0%;
+            box-shadow: 0 0 12px var(--accent);
+        }
+        .scan-status-banner {
+            position: fixed; top: 72px; left: 50%; transform: translateX(-50%);
+            background: var(--bg-card); border: 1px solid var(--border);
+            border-radius: var(--radius-sm); padding: 8px 20px;
+            font-size: 12px; color: var(--text-secondary); z-index: 98;
+            display: none; backdrop-filter: blur(10px);
+            box-shadow: var(--shadow);
+        }
+
+        /* ═══ Tabs ═══ */
+        .tabs {
+            display: flex; gap: 0; border-bottom: 1px solid var(--border);
+            padding: 0 32px; background: var(--bg-primary);
+            position: sticky; top: 69px; z-index: 90;
+        }
+        .tab {
+            padding: 14px 24px; font-size: 13px; font-weight: 500;
+            color: var(--text-secondary); cursor: pointer;
+            border-bottom: 2px solid transparent;
+            transition: all 0.2s; user-select: none;
+        }
+        .tab:hover { color: var(--text-primary); }
+        .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+        .tab-badge {
+            background: var(--hot); color: white; font-size: 10px;
+            padding: 1px 6px; border-radius: 10px; margin-left: 6px;
+            font-weight: 600;
+        }
+
+        /* ═══ Content ═══ */
+        .content { padding: 24px 32px; max-width: 1400px; margin: 0 auto; }
+        .tab-content { display: none; animation: fadeIn 0.3s ease; }
+        .tab-content.active { display: block; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+
+        /* ═══ Stats Row ═══ */
+        .stats-row {
+            display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 16px; margin-bottom: 24px;
+        }
+        .stat-card {
+            background: var(--bg-card); border: 1px solid var(--border);
+            border-radius: var(--radius); padding: 20px;
+            transition: all 0.2s;
+        }
+        .stat-card:hover { border-color: var(--border-light); transform: translateY(-2px); }
+        .stat-label { font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600; }
+        .stat-value { font-size: 28px; font-weight: 800; margin-top: 4px; letter-spacing: -0.02em; }
+        .stat-value.hot { color: var(--hot); }
+        .stat-value.warm { color: var(--warm); }
+        .stat-value.accent { color: var(--accent); }
+
+        /* ═══ Charts Row ═══ */
+        .charts-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 24px; }
+        .chart-card {
+            background: var(--bg-card); border: 1px solid var(--border);
+            border-radius: var(--radius); padding: 20px;
+        }
+        .chart-title { font-size: 14px; font-weight: 600; margin-bottom: 16px; }
+        .bar-chart { display: flex; gap: 8px; align-items: end; height: 120px; }
+        .bar-group { display: flex; flex-direction: column; align-items: center; flex: 1; height: 100%; justify-content: flex-end; }
+        .bar {
+            width: 100%; border-radius: 4px 4px 0 0; min-height: 4px;
+            transition: height 0.5s ease;
+        }
+        .bar-label { font-size: 10px; color: var(--text-muted); margin-top: 6px; text-align: center; }
+        .bar-value { font-size: 12px; font-weight: 600; margin-bottom: 4px; }
+        .cat-list { display: flex; flex-direction: column; gap: 8px; }
+        .cat-item { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; background: var(--bg-input); border-radius: var(--radius-sm); }
+        .cat-name { font-size: 13px; }
+        .cat-count { font-size: 13px; font-weight: 600; color: var(--accent); }
+
+        /* ═══ Recent Discoveries ═══ */
+        .section-title { font-size: 16px; font-weight: 700; margin-bottom: 16px; }
+        .discoveries-grid {
+            display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+            gap: 12px;
+        }
+
+        /* ═══ Protocol Cards ═══ */
+        .protocol-card {
+            background: var(--bg-card); border: 1px solid var(--border);
+            border-radius: var(--radius); padding: 20px;
+            transition: all 0.25s; cursor: pointer; position: relative;
+            overflow: hidden;
+        }
+        .protocol-card:hover {
+            border-color: var(--accent); transform: translateY(-2px);
+            box-shadow: 0 8px 32px rgba(99,102,241,0.12);
+        }
+        .protocol-card::before {
+            content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+        }
+        .protocol-card.grade-HOT::before { background: linear-gradient(90deg, var(--hot), #f97316); }
+        .protocol-card.grade-WARM::before { background: linear-gradient(90deg, var(--warm), #fbbf24); }
+        .protocol-card.grade-QUALIFIED::before { background: linear-gradient(90deg, var(--qualified), #60a5fa); }
+        .protocol-card.grade-COLD::before { background: linear-gradient(90deg, var(--cold), #9ca3af); }
+
+        .card-header { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+        .card-logo {
+            width: 40px; height: 40px; border-radius: 10px; object-fit: cover;
+            background: var(--bg-input); border: 1px solid var(--border);
+        }
+        .card-info { flex: 1; }
+        .card-name { font-size: 15px; font-weight: 700; }
+        .card-category {
+            font-size: 10px; color: var(--text-muted); text-transform: uppercase;
+            letter-spacing: 0.05em; font-weight: 500;
+        }
+
+        .grade-badge {
+            font-size: 11px; font-weight: 700; padding: 4px 10px;
+            border-radius: 6px; letter-spacing: 0.05em;
+        }
+        .grade-HOT { background: var(--hot-bg); color: var(--hot); }
+        .grade-WARM { background: var(--warm-bg); color: var(--warm); }
+        .grade-QUALIFIED { background: var(--qualified-bg); color: var(--qualified); }
+        .grade-COLD { background: var(--cold-bg); color: var(--cold); }
+
+        /* Score Ring */
+        .score-ring-container { text-align: center; margin-bottom: 12px; }
+        .score-ring { position: relative; width: 72px; height: 72px; margin: 0 auto; }
+        .score-ring svg { transform: rotate(-90deg); }
+        .score-ring-bg { fill: none; stroke: var(--bg-input); stroke-width: 5; }
+        .score-ring-fill { fill: none; stroke-width: 5; stroke-linecap: round; transition: stroke-dashoffset 0.8s ease; }
+        .score-ring-text {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%);
+            font-size: 18px; font-weight: 800;
+        }
+
+        /* Signals */
+        .signals-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+        .signal-col h4 { font-size: 10px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 8px; font-weight: 600; }
+        .signal-item { display: flex; align-items: center; gap: 6px; font-size: 12px; margin-bottom: 4px; color: var(--text-secondary); }
+        .signal-icon { font-size: 12px; }
+        .signal-ok .signal-icon { color: var(--green); }
+        .signal-bad .signal-icon { color: var(--red); }
+
+        /* Card footer */
+        .card-footer {
+            display: flex; align-items: center; justify-content: space-between;
+            margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border);
+        }
+        .contact-info { font-size: 11px; color: var(--text-muted); }
+        .contact-handle { color: var(--accent); font-weight: 500; }
+        .pitch-tag {
+            font-size: 10px; padding: 3px 8px; border-radius: 4px;
+            background: var(--accent-glow); color: var(--accent);
+            font-weight: 500;
+        }
+
+        /* ═══ Filter Bar ═══ */
+        .filter-bar {
+            display: flex; align-items: center; gap: 12px; margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+        .filter-select, .filter-input {
+            background: var(--bg-input); border: 1px solid var(--border);
+            color: var(--text-primary); padding: 8px 14px; border-radius: var(--radius-sm);
+            font-size: 13px; font-family: inherit; outline: none;
+            transition: border-color 0.2s;
+        }
+        .filter-select:focus, .filter-input:focus { border-color: var(--accent); }
+        .filter-toggle {
+            display: flex; align-items: center; gap: 6px; font-size: 13px;
+            color: var(--text-secondary); cursor: pointer;
+        }
+        .toggle-switch {
+            width: 36px; height: 20px; background: var(--bg-input); border: 1px solid var(--border);
+            border-radius: 10px; position: relative; cursor: pointer; transition: all 0.2s;
+        }
+        .toggle-switch::after {
+            content: ''; width: 14px; height: 14px; background: var(--text-secondary);
+            border-radius: 50%; position: absolute; top: 2px; left: 2px;
+            transition: all 0.2s;
+        }
+        .toggle-switch.active { background: var(--accent); border-color: var(--accent); }
+        .toggle-switch.active::after { left: 18px; background: white; }
+
+        /* ═══ Outreach Table ═══ */
+        .outreach-table { width: 100%; border-collapse: collapse; }
+        .outreach-table th {
+            text-align: left; font-size: 11px; color: var(--text-muted);
+            text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600;
+            padding: 12px 16px; border-bottom: 1px solid var(--border);
+        }
+        .outreach-table td {
+            padding: 14px 16px; border-bottom: 1px solid var(--border);
+            font-size: 13px; vertical-align: top;
+        }
+        .outreach-table tr { transition: background 0.15s; cursor: pointer; }
+        .outreach-table tr:hover { background: var(--bg-card-hover); }
+        .msg-preview { max-width: 300px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-secondary); }
+        .status-badge { font-size: 11px; padding: 3px 10px; border-radius: 10px; font-weight: 600; }
+        .status-pending { background: var(--warm-bg); color: var(--warm); }
+        .status-sent { background: var(--qualified-bg); color: var(--qualified); }
+        .status-replied { background: var(--green-bg); color: var(--green); }
+        .status-closed { background: var(--cold-bg); color: var(--cold); }
+
+        /* Expanded outreach row */
+        .outreach-expanded {
+            background: var(--bg-card); border: 1px solid var(--border);
+            border-radius: var(--radius); padding: 20px; margin: 8px 0 16px;
+            animation: fadeIn 0.2s ease;
+        }
+        .outreach-message {
+            background: var(--bg-input); border: 1px solid var(--border);
+            border-radius: var(--radius-sm); padding: 16px;
+            font-size: 14px; line-height: 1.7; color: var(--text-primary);
+            margin-bottom: 16px; white-space: pre-wrap;
+        }
+        .outreach-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+        .btn {
+            padding: 8px 16px; border-radius: var(--radius-sm); font-size: 12px;
+            font-weight: 600; border: 1px solid var(--border); background: var(--bg-input);
+            color: var(--text-primary); cursor: pointer; transition: all 0.2s;
+            font-family: inherit;
+        }
+        .btn:hover { border-color: var(--accent); }
+        .btn-primary { background: var(--accent); border-color: var(--accent); color: white; }
+        .btn-primary:hover { box-shadow: 0 4px 12px rgba(99,102,241,0.3); }
+        .btn-success { background: var(--green); border-color: var(--green); color: white; }
+        .btn-danger { background: var(--hot); border-color: var(--hot); color: white; }
+        .notes-input {
+            width: 100%; background: var(--bg-input); border: 1px solid var(--border);
+            color: var(--text-primary); padding: 10px 14px; border-radius: var(--radius-sm);
+            font-size: 13px; font-family: inherit; outline: none; margin-top: 12px;
+            resize: vertical; min-height: 60px;
+        }
+
+        /* ═══ Settings ═══ */
+        .settings-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+        .settings-section {
+            background: var(--bg-card); border: 1px solid var(--border);
+            border-radius: var(--radius); padding: 24px;
+        }
+        .settings-section h3 { font-size: 16px; font-weight: 700; margin-bottom: 16px; }
+        .setting-row {
+            display: flex; align-items: center; justify-content: space-between;
+            margin-bottom: 14px;
+        }
+        .setting-label { font-size: 13px; color: var(--text-secondary); }
+        .setting-input {
+            width: 140px; background: var(--bg-input); border: 1px solid var(--border);
+            color: var(--text-primary); padding: 8px 12px; border-radius: var(--radius-sm);
+            font-size: 13px; font-family: inherit; text-align: right; outline: none;
+        }
+        .setting-input:focus { border-color: var(--accent); }
+
+        /* Scan log */
+        .scan-log {
+            background: var(--bg-input); border: 1px solid var(--border);
+            border-radius: var(--radius-sm); padding: 16px;
+            max-height: 400px; overflow-y: auto; font-size: 12px;
+            font-family: 'SF Mono', monospace; color: var(--text-secondary);
+            line-height: 1.8;
+        }
+        .log-line { padding: 2px 0; }
+        .log-time { color: var(--text-muted); }
+
+        /* ═══ Empty State ═══ */
+        .empty-state {
+            text-align: center; padding: 60px 20px;
+            color: var(--text-muted); font-size: 14px;
+        }
+        .empty-icon { font-size: 48px; margin-bottom: 16px; opacity: 0.3; }
+
+        /* ═══ Responsive ═══ */
+        @media (max-width: 768px) {
+            .header { padding: 12px 16px; }
+            .tabs { padding: 0 16px; overflow-x: auto; }
+            .content { padding: 16px; }
+            .stats-row { grid-template-columns: repeat(2, 1fr); }
+            .charts-row { grid-template-columns: 1fr; }
+            .settings-grid { grid-template-columns: 1fr; }
+            .signals-grid { grid-template-columns: 1fr; }
+            .discoveries-grid { grid-template-columns: 1fr; }
+        }
+
+        /* ═══ Scrollbar ═══ */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: var(--border-light); }
+
+        /* ═══ Toast ═══ */
+        .toast {
+            position: fixed; bottom: 24px; right: 24px; background: var(--bg-card);
+            border: 1px solid var(--green); color: var(--green); padding: 12px 20px;
+            border-radius: var(--radius-sm); font-size: 13px; font-weight: 500;
+            box-shadow: var(--shadow); z-index: 1000;
+            animation: slideUp 0.3s ease, fadeOut 0.3s 2.5s forwards;
+        }
+        @keyframes slideUp { from { transform: translateY(20px); opacity: 0; } }
+        @keyframes fadeOut { to { opacity: 0; transform: translateY(-10px); } }
+    </style>
+</head>
+<body>
+
+<!-- ═══ Header ═══ -->
+<header class="header" id="header">
+    <div class="header-left">
+        <div class="logo">C</div>
+        <div>
+            <div class="header-title">Celvios Intelligence</div>
+            <div class="header-subtitle">Token Scanner &amp; Lead Generation</div>
+        </div>
+    </div>
+    <button class="scan-btn" id="scanBtn" onclick="startScan()">
+        <div class="spinner" id="scanSpinner"></div>
+        <span id="scanBtnText">⚡ Run Full Scan</span>
+    </button>
+</header>
+
+<!-- Progress -->
+<div class="progress-bar-container" id="progressBar">
+    <div class="progress-bar-fill" id="progressFill"></div>
+</div>
+<div class="scan-status-banner" id="statusBanner"></div>
+
+<!-- ═══ Tabs ═══ -->
+<nav class="tabs">
+    <div class="tab active" data-tab="overview" onclick="switchTab('overview')">Overview</div>
+    <div class="tab" data-tab="opportunities" onclick="switchTab('opportunities')">
+        Opportunities <span class="tab-badge" id="hotBadge" style="display:none">0</span>
+    </div>
+    <div class="tab" data-tab="outreach" onclick="switchTab('outreach')">Outreach</div>
+    <div class="tab" data-tab="settings" onclick="switchTab('settings')">Settings</div>
+</nav>
+
+<!-- ═══ Content ═══ -->
+<main class="content">
+
+    <!-- ──── TAB 1: OVERVIEW ──── -->
+    <div class="tab-content active" id="tab-overview">
+        <div class="stats-row" id="statsRow">
+            <div class="stat-card"><div class="stat-label">Protocols Scanned</div><div class="stat-value accent" id="statProtocols">0</div></div>
+            <div class="stat-card"><div class="stat-label">HOT Leads</div><div class="stat-value hot" id="statHot">0</div></div>
+            <div class="stat-card"><div class="stat-label">WARM Leads</div><div class="stat-value warm" id="statWarm">0</div></div>
+            <div class="stat-card"><div class="stat-label">With Contact</div><div class="stat-value" id="statContact">0</div></div>
+            <div class="stat-card"><div class="stat-label">Outreach Ready</div><div class="stat-value accent" id="statOutreach">0</div></div>
+            <div class="stat-card"><div class="stat-label">Last Scan</div><div class="stat-value" id="statLastScan" style="font-size:14px;">Never</div></div>
+        </div>
+
+        <div class="charts-row">
+            <div class="chart-card">
+                <div class="chart-title">Score Distribution</div>
+                <div class="bar-chart" id="scoreChart">
+                    <div class="bar-group"><div class="bar-value" id="barHotVal">0</div><div class="bar" style="height:10%;background:var(--hot);" id="barHot"></div><div class="bar-label">HOT</div></div>
+                    <div class="bar-group"><div class="bar-value" id="barWarmVal">0</div><div class="bar" style="height:10%;background:var(--warm);" id="barWarm"></div><div class="bar-label">WARM</div></div>
+                    <div class="bar-group"><div class="bar-value" id="barQualVal">0</div><div class="bar" style="height:10%;background:var(--qualified);" id="barQual"></div><div class="bar-label">QUAL</div></div>
+                    <div class="bar-group"><div class="bar-value" id="barColdVal">0</div><div class="bar" style="height:10%;background:var(--cold);" id="barCold"></div><div class="bar-label">COLD</div></div>
+                </div>
+            </div>
+            <div class="chart-card">
+                <div class="chart-title">Top Categories (HOT + WARM)</div>
+                <div class="cat-list" id="catList">
+                    <div class="empty-state" style="padding:20px;">No data yet — run a scan</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="section-title">Recent Discoveries</div>
+        <div class="discoveries-grid" id="recentGrid">
+            <div class="empty-state" style="grid-column:1/-1;">
+                <div class="empty-icon">🔍</div>
+                No protocols scanned yet. Click <strong>Run Full Scan</strong> to start.
+            </div>
+        </div>
+    </div>
+
+    <!-- ──── TAB 2: OPPORTUNITIES ──── -->
+    <div class="tab-content" id="tab-opportunities">
+        <div class="filter-bar">
+            <select class="filter-select" id="filterGrade" onchange="loadOpportunities()">
+                <option value="ALL">All Grades</option>
+                <option value="HOT">🔥 HOT</option>
+                <option value="WARM">🟡 WARM</option>
+                <option value="QUALIFIED">🔵 QUALIFIED</option>
+                <option value="COLD">⚪ COLD</option>
+            </select>
+            <select class="filter-select" id="filterCategory" onchange="loadOpportunities()">
+                <option value="">All Categories</option>
+            </select>
+            <label class="filter-toggle" onclick="toggleContact()">
+                <div class="toggle-switch" id="contactToggle"></div>
+                Has Contact
+            </label>
+            <div style="display:flex;align-items:center;gap:6px;">
+                <span style="font-size:12px;color:var(--text-muted);">Min Score:</span>
+                <input type="range" id="filterMinScore" min="0" max="100" value="0" onchange="loadOpportunities()" style="accent-color:var(--accent);">
+                <span style="font-size:12px;color:var(--text-secondary);" id="minScoreVal">0</span>
+            </div>
+        </div>
+        <div class="discoveries-grid" id="opportunitiesGrid">
+            <div class="empty-state" style="grid-column:1/-1;">
+                <div class="empty-icon">📊</div>
+                Run a scan to discover opportunities.
+            </div>
+        </div>
+    </div>
+
+    <!-- ──── TAB 3: OUTREACH ──── -->
+    <div class="tab-content" id="tab-outreach">
+        <div class="filter-bar">
+            <select class="filter-select" id="filterOutreachStatus" onchange="loadOutreach()">
+                <option value="">All Status</option>
+                <option value="pending">⏳ Pending</option>
+                <option value="sent">📤 Sent</option>
+                <option value="replied">💬 Replied</option>
+                <option value="closed">🔒 Closed</option>
+            </select>
+        </div>
+        <table class="outreach-table" id="outreachTable">
+            <thead>
+                <tr>
+                    <th>Protocol</th><th>Grade</th><th>Platform</th>
+                    <th>Contact</th><th>Message</th><th>Status</th><th>Action</th>
+                </tr>
+            </thead>
+            <tbody id="outreachBody">
+                <tr><td colspan="7" class="empty-state">No outreach messages yet.</td></tr>
+            </tbody>
+        </table>
+        <div id="outreachExpanded"></div>
+    </div>
+
+    <!-- ──── TAB 4: SETTINGS ──── -->
+    <div class="tab-content" id="tab-settings">
+        <div class="settings-grid">
+            <div class="settings-section">
+                <h3>Scan Filters</h3>
+                <div class="setting-row"><span class="setting-label">Minimum TVL ($)</span><input class="setting-input" id="setMinTvl" type="number" value="500000"></div>
+                <div class="setting-row"><span class="setting-label">Maximum TVL ($)</span><input class="setting-input" id="setMaxTvl" type="number" value="500000000"></div>
+                <div class="setting-row"><span class="setting-label">Min Price Decline (%)</span><input class="setting-input" id="setMinDecline" type="number" value="40"></div>
+                <div class="setting-row"><span class="setting-label">Max Sell Pressure</span><input class="setting-input" id="setMaxSell" type="number" value="40"></div>
+                <button class="btn btn-primary" style="margin-top:12px;" onclick="saveSettings()">Save Settings</button>
+            </div>
+            <div class="settings-section">
+                <h3>Scan Schedule</h3>
+                <div class="setting-row">
+                    <span class="setting-label">Frequency</span>
+                    <select class="filter-select" id="setSchedule">
+                        <option value="none">Manual only</option>
+                        <option value="daily">Daily</option>
+                        <option value="every_3_days">Every 3 Days</option>
+                        <option value="weekly">Weekly</option>
+                    </select>
+                </div>
+                <div id="scheduleInfo" style="font-size:12px;color:var(--text-muted);margin-top:8px;"></div>
+
+                <h3 style="margin-top:32px;">Scan Log</h3>
+                <div class="scan-log" id="scanLogContainer">
+                    <div class="log-line" style="color:var(--text-muted);">No scan logs yet.</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+</main>
+
+<script>
+/* ═══════════════════════════════════════════════════════
+   State + Utilities
+   ═══════════════════════════════════════════════════════ */
+let scanPolling = null;
+let hasContact = false;
+
+function switchTab(tab) {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+    document.querySelector(`[data-tab="${tab}"]`).classList.add('active');
+    document.getElementById(`tab-${tab}`).classList.add('active');
+    if (tab === 'opportunities') loadOpportunities();
+    if (tab === 'outreach') loadOutreach();
+    if (tab === 'settings') loadSettings();
+}
+
+function toggleContact() {
+    hasContact = !hasContact;
+    document.getElementById('contactToggle').classList.toggle('active', hasContact);
+    loadOpportunities();
+}
+
+function showToast(msg) {
+    const t = document.createElement('div');
+    t.className = 'toast'; t.textContent = msg;
+    document.body.appendChild(t);
+    setTimeout(() => t.remove(), 3000);
+}
+
+function fmtNum(n) { return n != null ? Number(n).toLocaleString() : '—'; }
+function fmtPct(n) { return n != null ? Number(n).toFixed(1) + '%' : '—'; }
+function fmtMoney(n) {
+    if (n == null) return '—';
+    if (n >= 1e9) return '$' + (n/1e9).toFixed(1) + 'B';
+    if (n >= 1e6) return '$' + (n/1e6).toFixed(1) + 'M';
+    if (n >= 1e3) return '$' + (n/1e3).toFixed(0) + 'K';
+    return '$' + Number(n).toFixed(0);
+}
+function timeAgo(iso) {
+    if (!iso) return 'Never';
+    const d = new Date(iso), now = new Date();
+    const mins = Math.floor((now - d) / 60000);
+    if (mins < 1) return 'Just now';
+    if (mins < 60) return mins + 'm ago';
+    const hrs = Math.floor(mins / 60);
+    if (hrs < 24) return hrs + 'h ago';
+    return Math.floor(hrs / 24) + 'd ago';
+}
+
+/* ═══════════════════════════════════════════════════════
+   Scan
+   ═══════════════════════════════════════════════════════ */
+async function startScan() {
+    const btn = document.getElementById('scanBtn');
+    btn.disabled = true;
+    document.getElementById('scanSpinner').style.display = 'block';
+    document.getElementById('scanBtnText').textContent = 'Scanning...';
+    document.getElementById('progressBar').style.display = 'block';
+    document.getElementById('statusBanner').style.display = 'block';
+
+    try {
+        await fetch('/api/scan/run', { method: 'POST' });
+        scanPolling = setInterval(pollScanStatus, 3000);
+    } catch (e) {
+        showToast('Failed to start scan');
+        resetScanBtn();
+    }
+}
+
+async function pollScanStatus() {
+    try {
+        const resp = await fetch('/api/scan/status');
+        const data = await resp.json();
+        const p = data.progress || {};
+        document.getElementById('progressFill').style.width = (p.pct || 0) + '%';
+        document.getElementById('statusBanner').textContent = `${p.phase || ''} — ${p.detail || ''}`;
+
+        if (!data.is_running && scanPolling) {
+            clearInterval(scanPolling);
+            scanPolling = null;
+            resetScanBtn();
+            document.getElementById('progressFill').style.width = '100%';
+            setTimeout(() => {
+                document.getElementById('progressBar').style.display = 'none';
+                document.getElementById('statusBanner').style.display = 'none';
+            }, 2000);
+            showToast('Scan complete!');
+            loadStats();
+        }
+    } catch (e) { /* ignore polling errors */ }
+}
+
+function resetScanBtn() {
+    const btn = document.getElementById('scanBtn');
+    btn.disabled = false;
+    document.getElementById('scanSpinner').style.display = 'none';
+    document.getElementById('scanBtnText').textContent = '⚡ Run Full Scan';
+}
+
+/* ═══════════════════════════════════════════════════════
+   Stats
+   ═══════════════════════════════════════════════════════ */
+async function loadStats() {
+    try {
+        const resp = await fetch('/api/stats');
+        const s = await resp.json();
+        document.getElementById('statProtocols').textContent = fmtNum(s.total_protocols);
+        document.getElementById('statHot').textContent = s.grades?.HOT || 0;
+        document.getElementById('statWarm').textContent = s.grades?.WARM || 0;
+        document.getElementById('statContact').textContent = fmtNum(s.with_contact);
+        document.getElementById('statOutreach').textContent = s.outreach?.pending || 0;
+
+        const ls = s.last_scan;
+        document.getElementById('statLastScan').textContent = ls ? timeAgo(ls.completed_at || ls.started_at) : 'Never';
+
+        // Update badge
+        const hotBdg = document.getElementById('hotBadge');
+        const hotCount = s.grades?.HOT || 0;
+        if (hotCount > 0) { hotBdg.style.display = 'inline'; hotBdg.textContent = hotCount; }
+
+        // Bar chart
+        const grades = s.grades || {};
+        const maxG = Math.max(grades.HOT||1, grades.WARM||1, grades.QUALIFIED||1, grades.COLD||1, 1);
+        document.getElementById('barHot').style.height = Math.max(10, ((grades.HOT||0)/maxG)*100) + '%';
+        document.getElementById('barWarm').style.height = Math.max(10, ((grades.WARM||0)/maxG)*100) + '%';
+        document.getElementById('barQual').style.height = Math.max(10, ((grades.QUALIFIED||0)/maxG)*100) + '%';
+        document.getElementById('barCold').style.height = Math.max(10, ((grades.COLD||0)/maxG)*100) + '%';
+        document.getElementById('barHotVal').textContent = grades.HOT || 0;
+        document.getElementById('barWarmVal').textContent = grades.WARM || 0;
+        document.getElementById('barQualVal').textContent = grades.QUALIFIED || 0;
+        document.getElementById('barColdVal').textContent = grades.COLD || 0;
+
+        // Categories
+        const cats = s.categories || {};
+        const catList = document.getElementById('catList');
+        const catEntries = Object.entries(cats).sort((a,b) => b[1]-a[1]);
+        if (catEntries.length) {
+            catList.innerHTML = catEntries.slice(0,8).map(([c,n]) =>
+                `<div class="cat-item"><span class="cat-name">${c||'Other'}</span><span class="cat-count">${n}</span></div>`
+            ).join('');
+        }
+
+        // Load recent discoveries
+        loadRecent();
+    } catch (e) {
+        console.error('Stats load error:', e);
+    }
+}
+
+async function loadRecent() {
+    try {
+        const resp = await fetch('/api/opportunities?grade=HOT&min_score=0');
+        const data = await resp.json();
+        const grid = document.getElementById('recentGrid');
+        if (!data.length) return;
+        grid.innerHTML = data.slice(0, 10).map(d => renderCard(d)).join('');
+    } catch (e) {}
+}
+
+/* ═══════════════════════════════════════════════════════
+   Opportunities
+   ═══════════════════════════════════════════════════════ */
+async function loadOpportunities() {
+    const grade = document.getElementById('filterGrade').value;
+    const category = document.getElementById('filterCategory').value;
+    const minScore = document.getElementById('filterMinScore').value;
+    document.getElementById('minScoreVal').textContent = minScore;
+
+    let url = `/api/opportunities?min_score=${minScore}`;
+    if (grade !== 'ALL') url += `&grade=${grade}`;
+    if (category) url += `&category=${encodeURIComponent(category)}`;
+    if (hasContact) url += `&has_contact=true`;
+
+    try {
+        const resp = await fetch(url);
+        const data = await resp.json();
+        const grid = document.getElementById('opportunitiesGrid');
+        if (!data.length) {
+            grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;"><div class="empty-icon">📊</div>No opportunities match your filters.</div>`;
+            return;
+        }
+        grid.innerHTML = data.map(d => renderCard(d)).join('');
+    } catch (e) {
+        console.error('Opportunities load error:', e);
+    }
+}
+
+function renderCard(d) {
+    const p = d.protocol || {};
+    const s = d.score || {};
+    const m = d.metrics || {};
+    const contact = d.contact;
+    const grade = s.grade || 'COLD';
+    const score = s.opportunity_score || 0;
+    const circum = 2 * Math.PI * 30;
+    const offset = circum - (score / 100) * circum;
+    const strokeColor = grade === 'HOT' ? 'var(--hot)' : grade === 'WARM' ? 'var(--warm)' : grade === 'QUALIFIED' ? 'var(--qualified)' : 'var(--cold)';
+
+    const commits = m.github_commits_30d || 0;
+    const proposals = m.snapshot_proposals_90d || 0;
+    const priceDown = m.price_down_from_ath || 0;
+    const tvlChange = m.tvl_change_30d_pct || 0;
+    const volChange = m.volume_change_pct || 0;
+
+    return `
+    <div class="protocol-card grade-${grade}" onclick="viewProtocol(${p.id})">
+        <div class="card-header">
+            <img class="card-logo" src="${p.logo_url || ''}" alt="" onerror="this.style.display='none'">
+            <div class="card-info">
+                <div class="card-name">${p.name || 'Unknown'}</div>
+                <div class="card-category">${p.category || 'DeFi'} · ${(p.chains||[]).slice(0,2).join(', ')}</div>
+            </div>
+            <span class="grade-badge grade-${grade}">${grade}</span>
+        </div>
+        <div class="score-ring-container">
+            <div class="score-ring">
+                <svg viewBox="0 0 72 72"><circle class="score-ring-bg" cx="36" cy="36" r="30"/><circle class="score-ring-fill" cx="36" cy="36" r="30" stroke="${strokeColor}" stroke-dasharray="${circum}" stroke-dashoffset="${offset}"/></svg>
+                <div class="score-ring-text" style="color:${strokeColor}">${score}</div>
+            </div>
+        </div>
+        <div class="signals-grid">
+            <div class="signal-col">
+                <h4>Commitment</h4>
+                <div class="signal-item ${commits > 0 ? 'signal-ok':'signal-bad'}"><span class="signal-icon">${commits > 0 ? '✅':'❌'}</span> ${commits} commits/30d</div>
+                <div class="signal-item signal-ok"><span class="signal-icon">✅</span> Team holding</div>
+                <div class="signal-item ${proposals > 0 ? 'signal-ok':'signal-bad'}"><span class="signal-icon">${proposals > 0 ? '✅':'❌'}</span> ${proposals} proposals</div>
+                <div class="signal-item signal-ok"><span class="signal-icon">✅</span> TVL ${fmtMoney(m.tvl_current)}</div>
+            </div>
+            <div class="signal-col">
+                <h4>Pain Signals</h4>
+                <div class="signal-item signal-bad"><span class="signal-icon">📉</span> ${fmtPct(priceDown)} from 90d high</div>
+                <div class="signal-item ${tvlChange < -5 ? 'signal-bad':'signal-ok'}"><span class="signal-icon">${tvlChange < -5 ? '📉':'📈'}</span> TVL ${fmtPct(tvlChange)} / 30d</div>
+                <div class="signal-item ${volChange < -30 ? 'signal-bad':'signal-ok'}"><span class="signal-icon">${volChange < -30 ? '📉':'📊'}</span> Vol ${fmtPct(volChange)}</div>
+            </div>
+        </div>
+        <div class="card-footer">
+            <div class="contact-info">${contact ? `<span class="contact-handle">@${contact.handle}</span> · ${contact.platform}` : p.twitter_handle ? `<span class="contact-handle">@${p.twitter_handle}</span>` : 'No contact'}</div>
+            ${s.pitch_angle ? `<span class="pitch-tag">${s.pitch_angle}</span>` : ''}
+        </div>
+    </div>`;
+}
+
+function viewProtocol(id) {
+    /* Could open a modal — for now just switch to detail */
+    window.open(`/api/opportunities/${id}`, '_blank');
+}
+
+/* ═══════════════════════════════════════════════════════
+   Outreach
+   ═══════════════════════════════════════════════════════ */
+async function loadOutreach() {
+    const status = document.getElementById('filterOutreachStatus').value;
+    let url = '/api/outreach';
+    if (status) url += `?status=${status}`;
+
+    try {
+        const resp = await fetch(url);
+        const data = await resp.json();
+        const tbody = document.getElementById('outreachBody');
+        if (!data.length) {
+            tbody.innerHTML = `<tr><td colspan="7" class="empty-state">No outreach messages yet.</td></tr>`;
+            return;
+        }
+        tbody.innerHTML = data.map(d => {
+            const o = d.outreach || {};
+            const p = d.protocol || {};
+            const s = d.score || {};
+            return `
+            <tr onclick="expandOutreach(${o.id}, this)">
+                <td><strong>${p.name||'—'}</strong></td>
+                <td><span class="grade-badge grade-${s.grade||'COLD'}">${s.grade||'—'}</span></td>
+                <td>${o.target_platform||'—'}</td>
+                <td><span class="contact-handle">@${o.target_handle||'—'}</span></td>
+                <td><div class="msg-preview">${o.outreach_message||'—'}</div></td>
+                <td><span class="status-badge status-${o.status||'pending'}">${o.status||'pending'}</span></td>
+                <td><button class="btn" onclick="event.stopPropagation();copyMsg('${encodeURIComponent(o.outreach_message||'')}')">Copy</button></td>
+            </tr>`;
+        }).join('');
+    } catch (e) {
+        console.error('Outreach load error:', e);
+    }
+}
+
+function expandOutreach(id, row) {
+    const container = document.getElementById('outreachExpanded');
+    if (container.dataset.active == id) {
+        container.innerHTML = '';
+        container.dataset.active = '';
+        return;
+    }
+    container.dataset.active = id;
+
+    fetch(`/api/outreach`).then(r=>r.json()).then(data => {
+        const item = data.find(d => d.outreach?.id === id);
+        if (!item) return;
+        const o = item.outreach;
+        container.innerHTML = `
+        <div class="outreach-expanded">
+            <div class="outreach-message">${o.outreach_message||''}</div>
+            <div class="outreach-actions">
+                <button class="btn btn-primary" onclick="copyMsg('${encodeURIComponent(o.outreach_message||'')}')">📋 Copy to Clipboard</button>
+                <button class="btn btn-success" onclick="updateStatus(${o.id},'sent')">📤 Mark as Sent</button>
+                <button class="btn" onclick="updateStatus(${o.id},'replied')">💬 Replied</button>
+                <button class="btn btn-danger" onclick="updateStatus(${o.id},'closed')">🔒 Close</button>
+            </div>
+            <textarea class="notes-input" placeholder="Add notes..." onblur="saveNotes(${o.id},this.value)">${o.notes||''}</textarea>
+        </div>`;
+    });
+}
+
+function copyMsg(encoded) {
+    navigator.clipboard.writeText(decodeURIComponent(encoded));
+    showToast('Message copied!');
+}
+
+async function updateStatus(id, status) {
+    await fetch(`/api/outreach/${id}/status`, {
+        method: 'POST', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({status})
+    });
+    showToast(`Status updated to ${status}`);
+    loadOutreach();
+}
+
+async function saveNotes(id, notes) {
+    await fetch(`/api/outreach/${id}/status`, {
+        method: 'POST', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({notes})
+    });
+}
+
+/* ═══════════════════════════════════════════════════════
+   Settings
+   ═══════════════════════════════════════════════════════ */
+async function loadSettings() {
+    try {
+        const resp = await fetch('/api/settings');
+        const s = await resp.json();
+        document.getElementById('setMinTvl').value = s.min_tvl;
+        document.getElementById('setMaxTvl').value = s.max_tvl;
+        document.getElementById('setMinDecline').value = s.min_price_decline;
+        document.getElementById('setMaxSell').value = s.max_sell_pressure;
+        if (s.schedule?.enabled) {
+            document.getElementById('scheduleInfo').textContent = `Next run: ${s.schedule.next_run || 'unknown'}`;
+        }
+
+        // Load scan log
+        const statusResp = await fetch('/api/scan/status');
+        const statusData = await statusResp.json();
+        const lastRun = statusData.last_run;
+        if (lastRun?.log_messages?.length) {
+            document.getElementById('scanLogContainer').innerHTML =
+                lastRun.log_messages.map(l => `<div class="log-line">${l}</div>`).join('');
+        }
+    } catch (e) {}
+}
+
+async function saveSettings() {
+    const data = {
+        min_tvl: parseInt(document.getElementById('setMinTvl').value),
+        max_tvl: parseInt(document.getElementById('setMaxTvl').value),
+        min_price_decline: parseInt(document.getElementById('setMinDecline').value),
+        max_sell_pressure: parseInt(document.getElementById('setMaxSell').value),
+        schedule: { interval: document.getElementById('setSchedule').value }
+    };
+    await fetch('/api/settings', {
+        method: 'POST', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify(data)
+    });
+    showToast('Settings saved!');
+}
+
+/* ═══════════════════════════════════════════════════════
+   Init
+   ═══════════════════════════════════════════════════════ */
+document.addEventListener('DOMContentLoaded', () => {
+    loadStats();
+    // Check if scan is running
+    fetch('/api/scan/status').then(r=>r.json()).then(data => {
+        if (data.is_running) {
+            document.getElementById('scanBtn').disabled = true;
+            document.getElementById('scanSpinner').style.display = 'block';
+            document.getElementById('scanBtnText').textContent = 'Scanning...';
+            document.getElementById('progressBar').style.display = 'block';
+            document.getElementById('statusBanner').style.display = 'block';
+            scanPolling = setInterval(pollScanStatus, 3000);
+        }
+    });
+});
+</script>
+</body>
+</html>
